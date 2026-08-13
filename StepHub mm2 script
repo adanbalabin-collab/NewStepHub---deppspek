@@ -1,0 +1,551 @@
+-- StepHub MM2 Script v4.0 (для Delta Executor)
+-- Полная версия с Player разделом и настройками
+
+local StepHub = {
+    Name = "StepHub",
+    Creator = "StepHub Team",
+    Version = "4.0",
+    Settings = {
+        -- Player Settings (Новый раздел)
+        Walkspeed = 16,
+        Jumppower = 50,
+        Walhop = false,
+        WalhopSpeed = 50,
+        Noclip = false,
+        Fly = false,
+        FlySpeed = 50,
+        InfiniteJump = false,
+        SpinBot = false,
+        
+        -- Combat
+        MurdererAimbot = false,
+        SheriffAimbot = false,
+        AimbotPrediction = true,
+        AimbotFOV = 200,
+        AimbotSmoothness = 1,
+        AutoThrow = false,
+        AutoShoot = false,
+        KillAura = false,
+        
+        -- Visuals
+        ESP = false,
+        NameESP = true,
+        RoleESP = true,
+        FOVCircle = false,
+        GunESP = false,
+        Fullbright = false,
+        XRay = false,
+        TrajectoryLine = false,
+        
+        -- Teleports
+        TeleportToMurderer = false,
+        TeleportToSheriff = false,
+        TeleportToGun = false,
+        TeleportToCoin = false,
+        
+        -- Farm
+        AutoFarm = false,
+        AutoGrabGun = false,
+        AutoCollectCoins = false,
+        
+        -- Misc
+        GodMode = false,
+        AntiAFK = false,
+        RevealRoles = false,
+        AntiFling = false,
+        
+        -- Settings (Новый раздел)
+        Language = "Русский",
+        ThemeColor = "Фиолетовый",
+        ConfigName = "",
+        AutoSave = false
+    },
+    Player = nil,
+    Camera = nil,
+    RunService = nil,
+    Mouse = nil,
+    Connections = {},
+    Gui = nil,
+    SelectedTarget = nil,
+    Configs = {}
+}
+
+-- Цветовые темы
+local Themes = {
+    Фиолетовый = {Main = Color3.fromRGB(100, 50, 255), Secondary = Color3.fromRGB(60, 30, 150), Text = Color3.fromRGB(255, 255, 255)},
+    Синий = {Main = Color3.fromRGB(50, 100, 255), Secondary = Color3.fromRGB(30, 60, 200), Text = Color3.fromRGB(255, 255, 255)},
+    Красный = {Main = Color3.fromRGB(255, 50, 50), Secondary = Color3.fromRGB(200, 30, 30), Text = Color3.fromRGB(255, 255, 255)},
+    Зеленый = {Main = Color3.fromRGB(50, 255, 100), Secondary = Color3.fromRGB(30, 200, 60), Text = Color3.fromRGB(255, 255, 255)},
+    Золотой = {Main = Color3.fromRGB(255, 200, 50), Secondary = Color3.fromRGB(200, 150, 30), Text = Color3.fromRGB(255, 255, 255)},
+    Розовый = {Main = Color3.fromRGB(255, 50, 200), Secondary = Color3.fromRGB(200, 30, 150), Text = Color3.fromRGB(255, 255, 255)},
+    Бирюзовый = {Main = Color3.fromRGB(50, 255, 255), Secondary = Color3.fromRGB(30, 200, 200), Text = Color3.fromRGB(255, 255, 255)}
+}
+
+-- Функция загрузки конфигов
+local function LoadConfigs()
+    local success, data = pcall(function()
+        return game:GetService("HttpService"):JSONDecode(readfile("StepHub_Configs.json"))
+    end)
+    if success and data then
+        StepHub.Configs = data
+    end
+end
+
+-- Функция сохранения конфигов
+local function SaveConfigs()
+    local success, json = pcall(function()
+        return game:GetService("HttpService"):JSONEncode(StepHub.Configs)
+    end)
+    if success then
+        pcall(function()
+            writefile("StepHub_Configs.json", json)
+        end)
+    end
+end
+
+-- Функция сохранения текущего конфига
+local function SaveCurrentConfig(name)
+    if name and name ~= "" then
+        local config = {}
+        for key, value in pairs(StepHub.Settings) do
+            if type(value) ~= "function" then
+                config[key] = value
+            end
+        end
+        StepHub.Configs[name] = config
+        SaveConfigs()
+        return true
+    end
+    return false
+end
+
+-- Функция загрузки конфига
+local function LoadConfig(name)
+    if name and StepHub.Configs[name] then
+        for key, value in pairs(StepHub.Configs[name]) do
+            if StepHub.Settings[key] ~= nil then
+                StepHub.Settings[key] = value
+            end
+        end
+        return true
+    end
+    return false
+end
+
+-- Функция создания GUI
+local function CreateGUI()
+    local ScreenGui = Instance.new("ScreenGui")
+    ScreenGui.Name = "StepHubGUI"
+    ScreenGui.ResetOnSpawn = false
+    ScreenGui.Parent = game.CoreGui
+
+    local theme = Themes[StepHub.Settings.ThemeColor] or Themes["Фиолетовый"]
+
+    -- Главное окно
+    local MainFrame = Instance.new("Frame")
+    MainFrame.Size = UDim2.new(0, 450, 0, 600)
+    MainFrame.Position = UDim2.new(0.5, -225, 0.5, -300)
+    MainFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 25)
+    MainFrame.BackgroundTransparency = 0.05
+    MainFrame.BorderSizePixel = 2
+    MainFrame.BorderColor3 = theme.Main
+    MainFrame.ClipsDescendants = true
+    MainFrame.Active = true
+    MainFrame.Draggable = true
+    MainFrame.Parent = ScreenGui
+
+    -- Градиент
+    local Gradient = Instance.new("UIGradient")
+    Gradient.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(20, 10, 40)),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(10, 5, 30)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(20, 10, 40))
+    })
+    Gradient.Parent = MainFrame
+
+    -- Заголовок
+    local TitleFrame = Instance.new("Frame")
+    TitleFrame.Size = UDim2.new(1, 0, 0, 50)
+    TitleFrame.BackgroundColor3 = theme.Main
+    TitleFrame.BackgroundTransparency = 0.15
+    TitleFrame.BorderSizePixel = 0
+    TitleFrame.Parent = MainFrame
+
+    local Title = Instance.new("TextLabel")
+    Title.Size = UDim2.new(1, -40, 1, 0)
+    Title.Position = UDim2.new(0, 20, 0, 0)
+    Title.BackgroundTransparency = 1
+    Title.Text = "✦ StepHub ✦"
+    Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+    Title.TextScaled = true
+    Title.Font = Enum.Font.GothamBold
+    Title.TextXAlignment = Enum.TextXAlignment.Left
+    Title.Parent = TitleFrame
+
+    local VersionLabel = Instance.new("TextLabel")
+    VersionLabel.Size = UDim2.new(0, 60, 1, 0)
+    VersionLabel.Position = UDim2.new(1, -65, 0, 0)
+    VersionLabel.BackgroundTransparency = 1
+    VersionLabel.Text = "v4.0"
+    VersionLabel.TextColor3 = Color3.fromRGB(200, 200, 255)
+    VersionLabel.TextScaled = true
+    VersionLabel.Font = Enum.Font.Gotham
+    VersionLabel.TextXAlignment = Enum.TextXAlignment.Right
+    VersionLabel.Parent = TitleFrame
+
+    -- Кнопки управления
+    local ControlsFrame = Instance.new("Frame")
+    ControlsFrame.Size = UDim2.new(1, 0, 0, 35)
+    ControlsFrame.Position = UDim2.new(0, 0, 1, -35)
+    ControlsFrame.BackgroundColor3 = theme.Main
+    ControlsFrame.BackgroundTransparency = 0.15
+    ControlsFrame.BorderSizePixel = 0
+    ControlsFrame.Parent = MainFrame
+
+    local CloseBtn = Instance.new("TextButton")
+    CloseBtn.Size = UDim2.new(0, 35, 1, 0)
+    CloseBtn.Position = UDim2.new(1, -35, 0, 0)
+    CloseBtn.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+    CloseBtn.BackgroundTransparency = 0.5
+    CloseBtn.Text = "✕"
+    CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    CloseBtn.TextScaled = true
+    CloseBtn.Font = Enum.Font.GothamBold
+    CloseBtn.Parent = ControlsFrame
+    CloseBtn.MouseButton1Click:Connect(function()
+        ScreenGui:Destroy()
+    end)
+
+    local HideBtn = Instance.new("TextButton")
+    HideBtn.Size = UDim2.new(0, 35, 1, 0)
+    HideBtn.Position = UDim2.new(1, -70, 0, 0)
+    HideBtn.BackgroundColor3 = Color3.fromRGB(255, 200, 50)
+    HideBtn.BackgroundTransparency = 0.5
+    HideBtn.Text = "—"
+    HideBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    HideBtn.TextScaled = true
+    HideBtn.Font = Enum.Font.GothamBold
+    HideBtn.Parent = ControlsFrame
+    HideBtn.MouseButton1Click:Connect(function()
+        MainFrame.Visible = not MainFrame.Visible
+    end)
+
+    -- Табы
+    local TabsFrame = Instance.new("Frame")
+    TabsFrame.Size = UDim2.new(1, 0, 0, 35)
+    TabsFrame.Position = UDim2.new(0, 0, 0, 50)
+    TabsFrame.BackgroundColor3 = Color3.fromRGB(30, 20, 50)
+    TabsFrame.BackgroundTransparency = 0.3
+    TabsFrame.BorderSizePixel = 0
+    TabsFrame.Parent = MainFrame
+
+    local TabButtons = {}
+    local TabContents = {}
+    local CurrentTab = 1
+
+    local Tabs = {"👤 Player", "⚔️ Combat", "👁️ Visual", "🚀 Movement", "📡 Teleport", "💰 Farm", "⚙️ Settings"}
+
+    for i, tabName in ipairs(Tabs) do
+        local TabBtn = Instance.new("TextButton")
+        TabBtn.Size = UDim2.new(1 / #Tabs, 0, 1, 0)
+        TabBtn.Position = UDim2.new((i - 1) / #Tabs, 0, 0, 0)
+        TabBtn.BackgroundColor3 = i == 1 and theme.Main or Color3.fromRGB(30, 20, 50)
+        TabBtn.BackgroundTransparency = i == 1 and 0.3 or 0.5
+        TabBtn.Text = tabName
+        TabBtn.TextColor3 = i == 1 and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 180, 200)
+        TabBtn.TextScaled = true
+        TabBtn.Font = Enum.Font.Gotham
+        TabBtn.BorderSizePixel = 0
+        TabBtn.Parent = TabsFrame
+        TabButtons[i] = TabBtn
+
+        TabBtn.MouseButton1Click:Connect(function()
+            for j, btn in ipairs(TabButtons) do
+                btn.BackgroundColor3 = j == i and theme.Main or Color3.fromRGB(30, 20, 50)
+                btn.BackgroundTransparency = j == i and 0.3 or 0.5
+                btn.TextColor3 = j == i and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 180, 200)
+            end
+            for j, content in ipairs(TabContents) do
+                content.Visible = (j == i)
+            end
+            CurrentTab = i
+        end)
+    end
+
+    -- Основной контент
+    local ContentFrame = Instance.new("Frame")
+    ContentFrame.Size = UDim2.new(1, 0, 1, -120)
+    ContentFrame.Position = UDim2.new(0, 0, 0, 85)
+    ContentFrame.BackgroundTransparency = 1
+    ContentFrame.Parent = MainFrame
+
+    local function CreateTabContent()
+        local Frame = Instance.new("ScrollingFrame")
+        Frame.Size = UDim2.new(1, 0, 1, 0)
+        Frame.BackgroundTransparency = 1
+        Frame.CanvasSize = UDim2.new(0, 0, 0, 0)
+        Frame.ScrollBarThickness = 4
+        Frame.ScrollBarImageColor3 = theme.Main
+        Frame.Parent = ContentFrame
+
+        local Layout = Instance.new("UIListLayout")
+        Layout.Padding = UDim.new(0, 4)
+        Layout.SortOrder = Enum.SortOrder.LayoutOrder
+        Layout.Parent = Frame
+
+        return Frame, Layout
+    end
+
+    -- Создание табов
+    for i = 1, #Tabs do
+        local content, layout = CreateTabContent()
+        TabContents[i] = content
+        if i ~= 1 then content.Visible = false end
+        content._Layout = layout
+    end
+
+    local function AddCategory(parent, text)
+        local Cat = Instance.new("TextLabel")
+        Cat.Size = UDim2.new(1, -10, 0, 22)
+        Cat.BackgroundColor3 = theme.Main
+        Cat.BackgroundTransparency = 0.3
+        Cat.Text = "  " .. text
+        Cat.TextColor3 = Color3.fromRGB(255, 255, 255)
+        Cat.TextXAlignment = Enum.TextXAlignment.Left
+        Cat.TextScaled = true
+        Cat.Font = Enum.Font.GothamBold
+        Cat.Parent = parent
+        
+        local line = Instance.new("Frame")
+        line.Size = UDim2.new(0.3, 0, 0, 2)
+        line.Position = UDim2.new(0.35, 0, 1, -2)
+        line.BackgroundColor3 = theme.Main
+        line.BorderSizePixel = 0
+        line.Parent = Cat
+        
+        return Cat
+    end
+
+    local function AddToggle(parent, text, setting, default, description)
+        local Frame = Instance.new("Frame")
+        Frame.Size = UDim2.new(1, -10, 0, 30)
+        Frame.BackgroundColor3 = Color3.fromRGB(40, 30, 60)
+        Frame.BackgroundTransparency = 0.3
+        Frame.BorderSizePixel = 1
+        Frame.BorderColor3 = theme.Secondary
+        Frame.Parent = parent
+
+        local Label = Instance.new("TextLabel")
+        Label.Size = UDim2.new(0.65, 0, 1, 0)
+        Label.Position = UDim2.new(0, 5, 0, 0)
+        Label.BackgroundTransparency = 1
+        Label.Text = text
+        Label.TextColor3 = Color3.fromRGB(220, 220, 240)
+        Label.TextXAlignment = Enum.TextXAlignment.Left
+        Label.TextScaled = true
+        Label.Font = Enum.Font.Gotham
+        Label.Parent = Frame
+
+        if description then
+            Label.Size = UDim2.new(0.65, 0, 0.6, 0)
+            local Desc = Instance.new("TextLabel")
+            Desc.Size = UDim2.new(0.65, 0, 0.4, 0)
+            Desc.Position = UDim2.new(0, 5, 0, 0.6)
+            Desc.BackgroundTransparency = 1
+            Desc.Text = description
+            Desc.TextColor3 = Color3.fromRGB(150, 150, 180)
+            Desc.TextXAlignment = Enum.TextXAlignment.Left
+            Desc.TextScaled = true
+            Desc.Font = Enum.Font.Gotham
+            Desc.Parent = Frame
+        end
+
+        local Btn = Instance.new("TextButton")
+        Btn.Size = UDim2.new(0, 50, 0, 22)
+        Btn.Position = UDim2.new(1, -55, 0.5, -11)
+        Btn.BackgroundColor3 = default and Color3.fromRGB(0, 200, 80) or Color3.fromRGB(200, 50, 50)
+        Btn.BackgroundTransparency = 0.2
+        Btn.Text = default and "ON" or "OFF"
+        Btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        Btn.TextScaled = true
+        Btn.Font = Enum.Font.GothamBold
+        Btn.BorderSizePixel = 0
+        Btn.Parent = Frame
+
+        local state = default
+        Btn.MouseButton1Click:Connect(function()
+            state = not state
+            StepHub.Settings[setting] = state
+            Btn.BackgroundColor3 = state and Color3.fromRGB(0, 200, 80) or Color3.fromRGB(200, 50, 50)
+            Btn.Text = state and "ON" or "OFF"
+        end)
+        return Btn
+    end
+
+    local function AddSlider(parent, text, setting, min, max, default, description)
+        local Frame = Instance.new("Frame")
+        Frame.Size = UDim2.new(1, -10, 0, 45)
+        Frame.BackgroundColor3 = Color3.fromRGB(40, 30, 60)
+        Frame.BackgroundTransparency = 0.3
+        Frame.BorderSizePixel = 1
+        Frame.BorderColor3 = theme.Secondary
+        Frame.Parent = parent
+
+        local Label = Instance.new("TextLabel")
+        Label.Size = UDim2.new(1, 0, 0.4, 0)
+        Label.Position = UDim2.new(0, 5, 0, 0)
+        Label.BackgroundTransparency = 1
+        Label.Text = text .. ": " .. tostring(default)
+        Label.TextColor3 = Color3.fromRGB(220, 220, 240)
+        Label.TextXAlignment = Enum.TextXAlignment.Left
+        Label.TextScaled = true
+        Label.Font = Enum.Font.Gotham
+        Label.Parent = Frame
+
+        if description then
+            local Desc = Instance.new("TextLabel")
+            Desc.Size = UDim2.new(1, 0, 0.25, 0)
+            Desc.Position = UDim2.new(0, 5, 0, 0.4)
+            Desc.BackgroundTransparency = 1
+            Desc.Text = description
+            Desc.TextColor3 = Color3.fromRGB(150, 150, 180)
+            Desc.TextXAlignment = Enum.TextXAlignment.Left
+            Desc.TextScaled = true
+            Desc.Font = Enum.Font.Gotham
+            Desc.Parent = Frame
+            Label.Size = UDim2.new(1, 0, 0.4, 0)
+        end
+
+        local Slider = Instance.new("Frame")
+        Slider.Size = UDim2.new(1, -10, 0, 0.3)
+        Slider.Position = UDim2.new(0, 5, description and 0.7 or 0.6, 0)
+        Slider.BackgroundColor3 = Color3.fromRGB(30, 20, 50)
+        Slider.BorderSizePixel = 0
+        Slider.Parent = Frame
+
+        local Fill = Instance.new("Frame")
+        Fill.Size = UDim2.new((default - min) / (max - min), 0, 1, 0)
+        Fill.BackgroundColor3 = theme.Main
+        Fill.BackgroundTransparency = 0.3
+        Fill.BorderSizePixel = 0
+        Fill.Parent = Slider
+
+        local value = default
+        local dragging = false
+        
+        local SliderBtn = Instance.new("TextButton")
+        SliderBtn.Size = UDim2.new(1, 0, 1, 0)
+        SliderBtn.BackgroundTransparency = 1
+        SliderBtn.Text = ""
+        SliderBtn.Parent = Slider
+
+        SliderBtn.MouseButton1Down:Connect(function() dragging = true end)
+        SliderBtn.MouseButton1Up:Connect(function() dragging = false end)
+        SliderBtn.MouseLeave:Connect(function() dragging = false end)
+
+        game:GetService("UserInputService").InputChanged:Connect(function(input)
+            if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+                local pos = input.Position.X - Slider.AbsolutePosition.X
+                local size = Slider.AbsoluteSize.X
+                local newVal = math.clamp(pos / size, 0, 1)
+                value = math.round(min + (max - min) * newVal)
+                StepHub.Settings[setting] = value
+                Fill.Size = UDim2.new(newVal, 0, 1, 0)
+                Label.Text = text .. ": " .. tostring(value)
+            end
+        end)
+
+        return Slider
+    end
+
+    local function AddInput(parent, text, setting, default, description)
+        local Frame = Instance.new("Frame")
+        Frame.Size = UDim2.new(1, -10, 0, 35)
+        Frame.BackgroundColor3 = Color3.fromRGB(40, 30, 60)
+        Frame.BackgroundTransparency = 0.3
+        Frame.BorderSizePixel = 1
+        Frame.BorderColor3 = theme.Secondary
+        Frame.Parent = parent
+
+        local Label = Instance.new("TextLabel")
+        Label.Size = UDim2.new(0.4, 0, 1, 0)
+        Label.Position = UDim2.new(0, 5, 0, 0)
+        Label.BackgroundTransparency = 1
+        Label.Text = text
+        Label.TextColor3 = Color3.fromRGB(220, 220, 240)
+        Label.TextXAlignment = Enum.TextXAlignment.Left
+        Label.TextScaled = true
+        Label.Font = Enum.Font.Gotham
+        Label.Parent = Frame
+
+        local InputBox = Instance.new("TextBox")
+        InputBox.Size = UDim2.new(0.5, -10, 0.7, 0)
+        InputBox.Position = UDim2.new(0.5, 0, 0.15, 0)
+        InputBox.BackgroundColor3 = Color3.fromRGB(30, 20, 50)
+        InputBox.Text = default or ""
+        InputBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+        InputBox.TextScaled = true
+        InputBox.Font = Enum.Font.Gotham
+        InputBox.PlaceholderText = "Введите значение..."
+        InputBox.Parent = Frame
+
+        InputBox.FocusLost:Connect(function(enterPressed)
+            if enterPressed then
+                StepHub.Settings[setting] = InputBox.Text
+            end
+        end)
+
+        return InputBox
+    end
+
+    local function AddDropdown(parent, text, setting, options, default, description)
+        local Frame = Instance.new("Frame")
+        Frame.Size = UDim2.new(1, -10, 0, 35)
+        Frame.BackgroundColor3 = Color3.fromRGB(40, 30, 60)
+        Frame.BackgroundTransparency = 0.3
+        Frame.BorderSizePixel = 1
+        Frame.BorderColor3 = theme.Secondary
+        Frame.Parent = parent
+
+        local Label = Instance.new("TextLabel")
+        Label.Size = UDim2.new(0.4, 0, 1, 0)
+        Label.Position = UDim2.new(0, 5, 0, 0)
+        Label.BackgroundTransparency = 1
+        Label.Text = text
+        Label.TextColor3 = Color3.fromRGB(220, 220, 240)
+        Label.TextXAlignment = Enum.TextXAlignment.Left
+        Label.TextScaled = true
+        Label.Font = Enum.Font.Gotham
+        Label.Parent = Frame
+
+        local DropBtn = Instance.new("TextButton")
+        DropBtn.Size = UDim2.new(0.5, -10, 0.7, 0)
+        DropBtn.Position = UDim2.new(0.5, 0, 0.15, 0)
+        DropBtn.BackgroundColor3 = Color3.fromRGB(30, 20, 50)
+        DropBtn.Text = default or options[1]
+        DropBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        DropBtn.TextScaled = true
+        DropBtn.Font = Enum.Font.Gotham
+        DropBtn.Parent = Frame
+
+        local isOpen = false
+        local DropdownList = nil
+
+        DropBtn.MouseButton1Click:Connect(function()
+            isOpen = not isOpen
+            if isOpen then
+                DropdownList = Instance.new("Frame")
+                DropdownList.Size = UDim2.new(0.5, -10, 0, 100)
+                DropdownList.Position = UDim2.new(0.5, 0, 0.85, 0)
+                DropdownList.BackgroundColor3 = Color3.fromRGB(30, 20, 50)
+                DropdownList.BorderSizePixel = 1
+                DropdownList.BorderColor3 = theme.Secondary
+                DropdownList.ClipsDescendants = true
+                DropdownList.Parent = Frame
+
+                local listLayout = Instance.new("UIListLayout")
+                listLayout.Padding = UDim.new(0, 2)
+                listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+                listLayout.Parent = DropdownList
+
+                f
